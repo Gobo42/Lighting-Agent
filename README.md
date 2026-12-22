@@ -166,3 +166,7 @@ Regular builds append a UTC timestamp. To produce a numbered release such as
 `lighting-agent-v0.1-linux-x86_64.tar.gz`, run
 `TMPDIR=/build/tmp python3 -B deploy/package.py --release`. The packager
 refuses to replace an existing archive or checksum.
+
+## License
+
+Lighting Agent is licensed under the [MIT License](LICENSE).

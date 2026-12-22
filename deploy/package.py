@@ -88,8 +88,8 @@ def main():
         reported = subprocess.check_output([app / "bin" / name / name, "--version"], text=True)
         if reported.strip() != f"{name} v{version}":
             raise SystemExit(f"Unexpected version from {name}")
-    shutil.copyfile(ROOT / "VERSION", app / "VERSION")
-    shutil.copyfile(ROOT / "README.md", app / "README.md")
+    for name in ("VERSION", "README.md", "LICENSE"):
+        shutil.copyfile(ROOT / name, app / name)
     (app / "config/credentials").mkdir(mode=0o700, parents=True)
     (app / "config/mcp/apps.d").mkdir(mode=0o750, parents=True)
     (app / "config/mcp/connections").mkdir(mode=0o750, parents=True)

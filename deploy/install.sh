@@ -23,7 +23,7 @@ install -d -m 0700 -o lightingagent -g lightingagent /etc/lighting-agent/credent
 release=$(date -u +%Y%m%dT%H%M%SZ)-$$
 target=/opt/lighting-agent/releases/$release
 install -d -m 0750 -o root -g lightingagent "$target"
-cp -a "$base/bin" "$base/config" "$base/docs" "$base/README.md" "$base/VERSION" "$target/"
+cp -a "$base/bin" "$base/config" "$base/docs" "$base/README.md" "$base/VERSION" "$base/LICENSE" "$target/"
 chown -R root:lightingagent "$target"
 if [ ! -e /etc/lighting-agent/controller.json ]; then
   install -m 0640 -o lightingagent -g lightingagent "$base/config/controller.example.json" /etc/lighting-agent/controller.json
