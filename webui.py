@@ -6,6 +6,7 @@ import base64
 from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import hmac
+import ipaddress
 import json
 import logging
 from pathlib import Path
@@ -40,7 +41,11 @@ def jsonify(value: object) -> bytes:
 def proxy_identity(headers, client_address) -> bool:
     """Accept only an Authentik UID inserted by a same-host reverse proxy."""
     values = headers.get_all("X-authentik-uid", [])
-    return (client_address[0] in ("127.0.0.1", "::1") and len(values) == 1
+    try:
+        peer = ipaddress.ip_address(client_address[0])
+    except ValueError:
+        return False
+    return (peer.is_loopback and not getattr(peer, "ipv4_mapped", None) and len(values) == 1
             and re.fullmatch(r"[0-9a-f]{64}", values[0]) is not None)
 
 
@@ -192,6 +197,6 @@ def serve_web(controller, host: str, port: int, credentials: dict | None,
                 self._send(500, {"error": "server error"})
 
     class HTTPServer(ThreadingHTTPServer):
-        address_family = socket.AF_INET6 if host == "::1" else socket.AF_INET
+        address_family = socket.AF_INET6 if ipaddress.ip_address(host).version == 6 else socket.AF_INET
 
     HTTPServer((host, port), Handler).serve_forever()

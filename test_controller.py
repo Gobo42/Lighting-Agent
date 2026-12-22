@@ -60,13 +60,13 @@ class ControllerTests(unittest.TestCase):
         self.assertNotIn(5, controller.deleted_scripts)
 
     def test_web_bind_requires_explicit_private_address(self):
-        for host in ("127.0.0.1", "::1"):
+        for host in ("127.0.0.1", "127.0.0.2", "::1"):
             validate_web_bind(host)
         for host in ("10.0.0.10", "172.16.1.10", "192.168.50.10"):
             validate_web_bind(host, True)
             with self.assertRaises(ValueError):
                 validate_web_bind(host)
-        for host in ("0.0.0.0", "::", "8.8.8.8", "100.64.0.1", "localhost"):
+        for host in ("0.0.0.0", "::", "8.8.8.8", "100.64.0.1", "localhost", "::1%lo", None, 0):
             with self.assertRaises(ValueError):
                 validate_web_bind(host, True)
 
@@ -82,6 +82,8 @@ class ControllerTests(unittest.TestCase):
         self.assertFalse(proxy_identity(headers, ("127.0.0.1", 1234)))
         headers["X-authentik-uid"] = "a" * 64
         self.assertTrue(proxy_identity(headers, ("127.0.0.1", 1234)))
+        self.assertTrue(proxy_identity(headers, ("::1", 1234)))
+        self.assertFalse(proxy_identity(headers, ("invalid", 1234)))
         self.assertFalse(proxy_identity(headers, ("10.0.0.20", 1234)))
         headers["X-authentik-uid"] = "b" * 64
         self.assertFalse(proxy_identity(headers, ("127.0.0.1", 1234)))
@@ -106,7 +108,7 @@ class ControllerTests(unittest.TestCase):
                 "name": "Moved", "host": "192.0.2.11", "enabled": False}}}))
             os.chmod(override, 0o640)
             data = {"database_credentials_file": "credentials/database.json",
-                    "web_auth_mode": "authentik_proxy", "web_listen": "127.0.0.1",
+                    "web_auth_mode": "authentik_proxy", "web_listen": "::1", "web_port": 18892,
                     "state_directory": str(state),
                     "devices": [{"id": "light", "name": "Test", "host": "192.0.2.10",
                                  "adapter": "skylora", "credentials_file": "credentials/skylora.json"}]}
@@ -114,6 +116,15 @@ class ControllerTests(unittest.TestCase):
             os.chmod(path, 0o640)
             cfg, _, adapters = configuration(path)
             self.assertEqual(cfg["web_auth_mode"], "authentik_proxy")
+            self.assertEqual((cfg["web_listen"], cfg["web_port"]), ("::1", 18892))
+            for field in ("web_listen", "web_port"):
+                path.write_text(json.dumps({k: v for k, v in data.items() if k != field}))
+                with self.assertRaisesRegex(ValueError, field):
+                    configuration(path)
+            for port in (0, 65536, True, "8080"):
+                path.write_text(json.dumps(dict(data, web_port=port)))
+                with self.assertRaisesRegex(ValueError, "web_port"):
+                    configuration(path)
             self.assertIn("light", adapters)
             self.assertEqual(adapters["light"].host, "192.0.2.11")
             self.assertFalse(cfg["devices"][0]["enabled"])

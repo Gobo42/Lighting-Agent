@@ -47,16 +47,18 @@ def target(value):
     return str(address)
 
 
-def probe(ip):
+def probe(ip, port):
+    if not 1 <= port <= 65535:
+        raise Failure("--port must be between 1 and 65535.")
     try:
-        with socket.create_connection((ip, 6668), timeout=4):
-            return {"tcp_6668": "reachable", "tuya_status": "unverified"}
+        with socket.create_connection((ip, port), timeout=4):
+            return {f"tcp_{port}": "reachable", "tuya_status": "unverified"}
     except TimeoutError:
-        raise Failure("TCP 6668 timed out. Check the address and LAN routing.") from None
+        raise Failure(f"TCP {port} timed out. Check the address and LAN routing.") from None
     except ConnectionRefusedError:
-        raise Failure("TCP 6668 refused the connection.") from None
+        raise Failure(f"TCP {port} refused the connection.") from None
     except OSError:
-        raise Failure("TCP 6668 connection failed. Check the network path.") from None
+        raise Failure(f"TCP {port} connection failed. Check the network path.") from None
 
 
 def valid_id(value):
@@ -254,8 +256,9 @@ def main(argv=None):
     parser.add_argument("--version", action="version",
                         version="%(prog)s v" + Path(__file__).with_name("VERSION").read_text().strip())
     commands = parser.add_subparsers(dest="command", required=True)
-    probe_cmd = commands.add_parser("probe", help="Check one LAN address on TCP 6668 without sending a command.")
+    probe_cmd = commands.add_parser("probe", help="Check one LAN TCP endpoint without sending a command.")
     probe_cmd.add_argument("ip")
+    probe_cmd.add_argument("--port", type=int, required=True, help="Device TCP port (1-65535)")
     link_cmd = commands.add_parser("link", help="Use Tuya's Home Assistant QR flow to save one device's credentials.")
     status_cmd = commands.add_parser("status", help="Read local data points using a protected credential file.")
     status_cmd.add_argument("ip")
@@ -270,7 +273,7 @@ def main(argv=None):
                 raise Failure("Supply a credential filename.")
             args.credentials = Path(args.credentials)
         if args.command == "probe":
-            result = probe(target(args.ip))
+            result = probe(target(args.ip), args.port)
         elif args.command == "link":
             result = link(args.credentials)
         else:

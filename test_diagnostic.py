@@ -61,16 +61,20 @@ class DiagnosticTests(unittest.TestCase):
 
     def test_narrow_connectivity_check(self):
         with patch.object(diag.socket, "create_connection") as connect:
+            with self.assertRaises(SystemExit):
+                self.invoke("probe", IP)
+            for port in ("0", "-1", "65536"):
+                self.assertNotEqual(self.invoke("probe", IP, "--port", port)[0], 0)
             for bad in ("0.0.0.0", "example.com", "1.1.1.1", "192.168.0.0/24", "127.0.0.1"):
-                self.assertNotEqual(self.invoke("probe", bad)[0], 0)
+                self.assertNotEqual(self.invoke("probe", bad, "--port", "16668")[0], 0)
             connect.assert_not_called()
-            code, data = self.invoke("probe", IP)
+            code, data = self.invoke("probe", IP, "--port", "16668")
             self.assertEqual(code, 0)
-            self.assertEqual(data["tcp_6668"], "reachable")
-            self.assertEqual(connect.call_args.args[0], (IP, 6668))
+            self.assertEqual(data["tcp_16668"], "reachable")
+            self.assertEqual(connect.call_args.args[0], (IP, 16668))
             connect.return_value.__enter__.return_value.sendall.assert_not_called()
             connect.side_effect = TimeoutError("sensitive")
-            self.assertNotEqual(self.invoke("probe", IP)[0], 0)
+            self.assertNotEqual(self.invoke("probe", IP, "--port", "16668")[0], 0)
 
     def test_credential_boundaries(self):
         diag.save(self.path, DEVICE, KEY)

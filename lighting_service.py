@@ -153,12 +153,14 @@ def write_matter_codes(path: Path, codes: dict[str, str]) -> None:
 
 
 def validate_web_bind(host: str, allow_private: bool = False) -> None:
-    if host in ("127.0.0.1", "::1"):
-        return
+    if not isinstance(host, str) or "%" in host:
+        raise ValueError("web_listen requires an IP address")
     try:
         address = ipaddress.ip_address(host)
     except ValueError:
         raise ValueError("web_listen must be an IP address") from None
+    if address.is_loopback and not getattr(address, "ipv4_mapped", None):
+        return
     private_networks = (ipaddress.ip_network("10.0.0.0/8"),
                         ipaddress.ip_network("172.16.0.0/12"),
                         ipaddress.ip_network("192.168.0.0/16"))
@@ -171,8 +173,8 @@ def validate_web_auth(cfg: dict) -> str:
     mode = cfg.get("web_auth_mode", "basic")
     if mode not in ("basic", "authentik_proxy"):
         raise ValueError("web_auth_mode must be basic or authentik_proxy")
-    if mode == "authentik_proxy" and cfg.get("web_listen", "127.0.0.1") not in ("127.0.0.1", "::1"):
-        raise ValueError("authentik_proxy requires a loopback web listener")
+    if mode == "authentik_proxy":
+        validate_web_bind(cfg.get("web_listen"))
     return mode
 
 
@@ -185,11 +187,12 @@ def configuration(path: Path) -> tuple[dict, Store, dict]:
     allow_private = cfg.get("web_allow_private_bind", False)
     if type(allow_private) is not bool:
         raise ValueError("web_allow_private_bind must be a Boolean")
-    validate_web_bind(cfg.get("web_listen", "127.0.0.1"), allow_private)
     auth_mode = validate_web_auth(cfg)
-    port = cfg.get("web_port", 8892)
+    if auth_mode == "basic":
+        validate_web_bind(cfg.get("web_listen"), allow_private)
+    port = cfg.get("web_port")
     if type(port) is not int or not 1 <= port <= 65535:
-        raise ValueError("invalid web_port")
+        raise ValueError("web_port requires an integer from 1 to 65535")
     db = read_json(relative_path(base, cfg["database_credentials_file"]), secret=True)
     if not db.get("socket", "").startswith("/") or not db.get("user") or not db.get("database"):
         raise ValueError("database credentials require absolute Unix socket, user and database")

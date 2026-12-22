@@ -155,6 +155,7 @@ class RecoveryTests(unittest.TestCase):
             item = dict(id="plug", host="192.0.2.10", adapter="hs103", name="Demo equipment", enabled=True,
                         mac="02:00:00:00:00:10", credentials_file="credentials/plug.json")
             cfg = dict(state_directory=directory, devices=[item], web_auth_mode="authentik_proxy",
+                       web_listen="127.0.0.1", web_port=18892,
                        database_credentials_file="credentials/db.json")
             path = state / "controller.json"
             path.write_text(json.dumps(cfg))

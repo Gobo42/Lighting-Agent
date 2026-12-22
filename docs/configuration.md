@@ -37,9 +37,9 @@ For P135 devices, the same screen accepts a Matter manual setup code (11 or 21 d
 | `web_auth_mode` | `basic` by default; `authentik_proxy` uses the same-host nginx and Authentik outpost. |
 | `web_credentials_file` | Required only for `basic`. Omit it in `authentik_proxy` mode. |
 | `update_interval_seconds` | 300; integer 10–3600. Scheduler sample interval. Queue execution is checked each second. |
-| `web_listen` | `127.0.0.1`; `::1` also allowed. `authentik_proxy` requires loopback. Basic mode may use an RFC 1918 IPv4 address with `web_allow_private_bind:true`. Public addresses and wildcard binds are rejected. |
+| `web_listen` | Required IP address. Use loopback such as `127.0.0.1` or `::1` for `authentik_proxy`. Basic mode may also use an RFC 1918 IPv4 address with `web_allow_private_bind:true`. Public addresses and wildcard binds are rejected. |
 | `web_allow_private_bind` | `false`; Boolean. Use only when a remote trusted reverse proxy needs access to the private address. |
-| `web_port` | 8892; integer 1–65535. |
+| `web_port` | Required integer from 1 to 65535. Replace the example port with your chosen port and use the same port in nginx. |
 | `log_level` | `INFO`. Logs go to systemd journal when run as the service. |
 | `state_directory` | `/var/lib/lighting-agent`; existing absolute directory for the lock file. |
 | `devices` | At least one device object. Choose `skylora`, `hs103`, `kp115`, `p100`, or `p135` as the adapter. |

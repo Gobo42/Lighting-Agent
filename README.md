@@ -69,14 +69,15 @@ Use `lighting-diagnostic --version` or `lighting-controller --version` to
 identify the installed build. The diagnostic's `status --version` option
 selects the Tuya protocol.
 
-Keep the entire bin directory together. Replace the example address with the
-light's private IPv4 address. The host must have a network route to the light.
+Keep the entire bin directory together. Replace the example address and
+required `--port` with the light's private IPv4 address and TCP port (1–65535).
+The host must have a network route to the light.
 
 ```sh
-./bin/lighting-diagnostic/lighting-diagnostic probe 10.0.0.50
+./bin/lighting-diagnostic/lighting-diagnostic probe 10.0.0.50 --port 6668
 ```
 
-An open TCP port 6668 confirms reachability only. No application data is sent.
+An open TCP port confirms reachability only. No application data is sent.
 
 ### Get credentials once
 
