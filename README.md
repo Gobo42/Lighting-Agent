@@ -9,6 +9,9 @@ device behavior and command outcomes before enabling unattended scripts.
 Scripts can anchor events to local clock time or calculated dawn, sunrise,
 solar noon, sunset and dusk for a configured location. Dependent targets
 interpolate brightness or HSV color at the global update interval.
+Each clock or solar block can also [vary its time daily](docs/scripts.md#randomize-a-block)
+by a chosen number of minutes or hours. Existing databases need the
+[randomization upgrade](docs/installation.md#upgrade-for-randomized-events).
 The web editor uses graphical blocks for clock and solar events on one preview
 timeline, accepts full or place-qualified short Plus Codes, and offers a
 searchable timezone selector.

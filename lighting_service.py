@@ -27,7 +27,8 @@ import pymysql
 from controller import CommandError, DeviceIdentityError, PreWriteError, RecoverySwitch, Skylora, TPLink, canonical_mac, matches, validate
 from recovery import Recovery, recovery_links
 from locations import decode_full_code
-from scheduling import DEPRESSION, SOLAR_ANCHORS, due_changes, effective, solar_day, tick_at
+from scheduling import (DEPRESSION, SOLAR_ANCHORS, block_time, due_changes,
+                        power_sample, random_events, solar_day, tick_at)
 from store import Store, utcnow
 from webui import serve_web
 
@@ -308,6 +309,19 @@ def scaled_brightness(action: str, value: object, scale: float, capabilities: di
     return scaled if action == "brightness" else {**value, "brightness": scaled}
 
 
+def random_window(frame: dict) -> int:
+    if "randomize_hours" in frame and "randomize_minutes" in frame:
+        raise ValueError("choose either randomize_minutes or randomize_hours")
+    hours = "randomize_hours" in frame
+    value = frame["randomize_hours"] if hours else frame.get("randomize_minutes", 0)
+    if type(value) not in (int, float) or not 0 <= value <= (12 if hours else 720):
+        raise ValueError("randomization must be 0–720 minutes or 0–12 hours")
+    minutes = Decimal(str(value)) * (60 if hours else 1)
+    if minutes != int(minutes):
+        raise ValueError("randomization must resolve to whole minutes")
+    return int(minutes)
+
+
 def check_script(data: dict, adapters: dict) -> tuple[str, str, bool, list[dict], dict | None, str]:
     name = data.get("name")
     zone = data.get("timezone")
@@ -334,18 +348,19 @@ def check_script(data: dict, adapters: dict) -> tuple[str, str, bool, list[dict]
         raise ValueError("keyframes must be an array of at most 1000 entries")
     seen = set()
     normalized = []
+    timing_fields = {"device_id", "at_second", "anchor", "offset_seconds", "randomize_minutes", "randomize_hours"}
     for frame in frames:
         if not isinstance(frame, dict):
             raise ValueError("invalid keyframe fields")
         if "actions" in frame:
             if ("device_id" not in frame or
-                    not set(frame) <= {"device_id", "at_second", "anchor", "offset_seconds", "actions"} or
+                    not set(frame) <= timing_fields | {"actions"} or
                     not isinstance(frame["actions"], list) or not frame["actions"]):
                 raise ValueError("invalid grouped keyframe")
             actions = frame["actions"]
         else:
             if (not {"device_id", "kind", "action", "value"} <= set(frame) or
-                    not set(frame) <= {"device_id", "at_second", "anchor", "offset_seconds", "kind", "action", "value"}):
+                    not set(frame) <= timing_fields | {"kind", "action", "value"}):
                 raise ValueError("invalid keyframe fields")
             actions = [{key: frame[key] for key in ("action", "kind", "value")}]
         device_id = frame["device_id"]
@@ -353,6 +368,7 @@ def check_script(data: dict, adapters: dict) -> tuple[str, str, bool, list[dict]
             raise ValueError("invalid keyframe device")
         anchor = frame.get("anchor", "clock")
         offset = frame.get("offset_seconds", 0)
+        minutes = random_window(frame)
         if anchor == "clock":
             at_second = frame.get("at_second")
             if type(at_second) is not int or not 0 <= at_second < 86400 or type(offset) is not int or offset != 0:
@@ -377,29 +393,25 @@ def check_script(data: dict, adapters: dict) -> tuple[str, str, bool, list[dict]
                 raise ValueError("keyframes must contain at most 1000 actions")
             seen.add(identity)
             normalized.append({"device_id": device_id, "at_second": at_second, "anchor": anchor,
-                               "offset_seconds": offset, "kind": kind, "action": action,
+                               "offset_seconds": offset, "randomize_minutes": minutes,
+                               "kind": kind, "action": action,
                                "value": entry["value"]})
     script_mode(data, normalized, adapters)
     script_device_settings(data, normalized, adapters)
     return name, zone, enabled, normalized, location, twilight
 
 
-def preview_script(data: dict, adapters: dict, now: datetime | None = None) -> dict:
+def preview_script(data: dict, adapters: dict, now: datetime | None = None, *, seed="") -> dict:
     """Resolve one local day's clock and solar blocks without storing or queuing work."""
     name, zone_name, _, frames, location, twilight = check_script(data, adapters)
     device_settings = script_device_settings(data, frames, adapters)
     zone = ZoneInfo(zone_name)
     day = (now or datetime.now(timezone.utc)).astimezone(zone).date()
-    events = (solar_day(day, location["latitude"], location["longitude"], zone_name, twilight)
-              if location is not None and any(frame["anchor"] != "clock" for frame in frames) else {})
     rows = []
     for index, frame in enumerate(frames):
-        if frame["anchor"] == "clock":
-            moment = datetime(day.year, day.month, day.day, tzinfo=zone) + timedelta(seconds=frame["at_second"])
-        else:
-            moment = events.get(frame["anchor"])
-            if moment is not None:
-                moment += timedelta(seconds=frame["offset_seconds"])
+        moment = block_time(frame, day, zone, location, twilight, (seed, name))
+        window = timedelta(minutes=frame["randomize_minutes"])
+        base = block_time(dict(frame, randomize_minutes=0), day, zone, location, twilight) if window else None
         scale = device_settings.get(frame["device_id"], 1.0)
         output = scaled_brightness(frame["action"], frame["value"], scale,
                                    adapters[frame["device_id"]].capabilities())
@@ -407,6 +419,8 @@ def preview_script(data: dict, adapters: dict, now: datetime | None = None) -> d
                      "kind": frame["kind"], "anchor": frame["anchor"],
                      "value": frame["value"], "scaled_value": output,
                      "scheduled_at": moment.isoformat() if moment else None,
+                     "window_start": (base - window).isoformat() if base else None,
+                     "window_end": (base + window).isoformat() if base else None,
                      "_order": moment.timestamp() if moment else float("inf")})
     rows.sort(key=lambda row: (row["_order"], row["index"]))
     for row in rows:
@@ -421,6 +435,8 @@ class Controller:
         self.matter_codes_path = self.overrides_path.parent / "credentials" / "matter-codes.json"
         self.interval = cfg.get("update_interval_seconds", 300)
         self.last_tick = None
+        self.next_random_tick = None
+        self.timing_seed = ""
         self.last_observed = 0.0
         self.solar_seen = set()
         self.pending_scripts = set()
@@ -444,6 +460,13 @@ class Controller:
         return jobs
 
     def bootstrap(self) -> None:
+        # One independent schedule per installation, stable through service restarts.
+        path = self.overrides_path.parent / "random-timing.json"
+        if not path.exists() and not path.is_symlink():
+            write_device_overrides(path, {"seed": uuid.uuid4().hex})
+        self.timing_seed = read_json(path).get("seed")
+        if not isinstance(self.timing_seed, str) or not re.fullmatch("[a-f0-9]{32}", self.timing_seed):
+            raise ValueError("invalid random-timing.json seed")
         self.store.sync_devices(self._registry_devices())
         self.store.recover_running()
 
@@ -639,7 +662,7 @@ class Controller:
         return deleted
 
     def preview_script(self, data: dict) -> dict:
-        return preview_script(data, self.adapters)
+        return preview_script(data, self.adapters, seed=self.timing_seed)
 
     def observe(self, device_id: str) -> dict:
         state = self.adapters[device_id].read_state()
@@ -702,16 +725,38 @@ class Controller:
         return True
 
     def schedule(self, recover=None, token=None) -> None:
-        tick = tick_at(datetime.now(timezone.utc), self.interval)
+        now = datetime.now(timezone.utc)
+        base = tick_at(now, self.interval)
+        tick = base
+        step = timedelta(seconds=self.interval)
         pending = set()
         if recover is None:
             with self.script_lock:
                 pending = self.pending_scripts
                 self.pending_scripts = set()
-            if tick == self.last_tick and not pending:
-                return
+            if self.next_random_tick and base - step < self.next_random_tick <= now:
+                # A slow device read can cross the next regular sample boundary.
+                tick = self.next_random_tick
+                if tick < base:
+                    base -= step
+            elif self.last_tick is not None and base <= self.last_tick < base + step:
+                if not pending:
+                    return
+                tick = self.last_tick
         try:
-            scripts = self.store.scripts()
+            scripts = [dict(script, _timing_seed=self.timing_seed) for script in self.store.scripts()]
+            # Only fetch scripts on a regular sample, an edit or the next chosen
+            # event. Extra wake-ups must not speed up unrelated fades.
+            times = {s["id"]: list(random_events(s, base - step, base + step)) for s in scripts}
+            if self.last_tick is None or recover is not None:
+                # Reconcile the latest state without replaying intermediate steps.
+                tick = max((t for hits in times.values() for t, _ in hits if base < t <= now),
+                           default=base)
+            event_only = tick != base
+            next_random = min((t for hits in times.values() for t, _ in hits if tick < t < base + step),
+                              default=None)
+            event_times = {sid: {key: t for t, key in sorted(hits) if t <= tick}
+                           for sid, hits in times.items()}
             mode_tracks = {}
             for script in scripts:
                 if script["enabled"] and script.get("mode"):
@@ -728,13 +773,10 @@ class Controller:
                     if frame["action"] == "power":
                         tracks.setdefault(frame["device_id"], []).append(frame)
                 for device_id, frames in tracks.items():
-                    zone = ZoneInfo(script["timezone"])
-                    location = script.get("location")
-                    twilight = script.get("twilight", "civil")
-                    now_power = effective(frames, tick, zone, location, twilight)
-                    before_power = effective(frames, tick - timedelta(seconds=self.interval),
-                                             zone, location, twilight)
-                    power_tracks.setdefault(device_id, []).append((now_power, before_power))
+                    power_event = event_times[script["id"]].get((device_id, "power"))
+                    power = power_sample(script, frames, tick, tick - step, power_event, event_only)
+                    if power:
+                        power_tracks.setdefault(device_id, []).append(power)
             power_state = {device_id: states[0][0] if len(states) == 1 else None
                            for device_id, states in power_tracks.items()}
             resume_devices = {device_id for device_id, states in power_tracks.items()
@@ -754,7 +796,8 @@ class Controller:
                             self.solar_seen.add(identity)
                 for change in due_changes(script, tick, self.interval,
                                           force=recover is not None or self.last_tick is None or script["id"] in pending,
-                                          resume_devices=resume_devices):
+                                          resume_devices=resume_devices, events=event_times[script["id"]],
+                                          event_only=event_only):
                     if recover is not None and change["device_id"] != recover:
                         continue
                     if recover is None and self._recovering(change["device_id"]):
@@ -787,7 +830,9 @@ class Controller:
                     scale = script.get("device_settings", {}).get(change["device_id"], {}).get("brightness_scale", 1.0)
                     value = scaled_brightness(change["action"], change["value"], scale, capabilities)
                     validate(capabilities, change["action"], value)
-                    key = f"schedule:{script['id']}:{script['revision']}:{tick.isoformat()}:{identity[0]}:{identity[1]}"
+                    # Keep legacy sample keys. Solar events can include fractional seconds.
+                    sample = tick.strftime("%Y%m%d%H%M%S%f") if event_only else tick.isoformat()
+                    key = f"schedule:{script['id']}:{script['revision']}:{sample}:{identity[0]}:{identity[1]}"
                     if recover is not None:
                         key = f"recovery:{token}:{identity[1]}"
                     with self.script_lock:
@@ -802,6 +847,7 @@ class Controller:
                     LOG.warning("invalid scheduled command for %s: %s", identity[0], type(exc).__name__)
             if recover is None:
                 self.last_tick = tick
+                self.next_random_tick = next_random
         except Exception:
             with self.script_lock:
                 self.pending_scripts.update(pending)

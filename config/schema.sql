@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS keyframes (
   at_second MEDIUMINT UNSIGNED NOT NULL,
   anchor ENUM('clock','dawn','sunrise','noon','sunset','dusk') NOT NULL DEFAULT 'clock',
   offset_seconds SMALLINT NOT NULL DEFAULT 0,
+  randomize_minutes SMALLINT UNSIGNED NOT NULL DEFAULT 0 CHECK (randomize_minutes <= 720),
   kind ENUM('independent','dependent') NOT NULL,
   action ENUM('power','brightness','color_temperature','color_hsv') NOT NULL,
   value_json JSON NOT NULL,

@@ -90,6 +90,7 @@
         "script_id",
         "device_id",
         "at_second",
+        "randomize_minutes",
         "action",
         "value_json"
       ]
@@ -357,14 +358,14 @@
     },
     {
       "name": "list_keyframes",
-      "description": "Saved script targets and interpolation types.",
+      "description": "Saved script targets and interpolation types. randomize_minutes is the maximum daily shift before or after each block, zero for fixed timing.",
       "kind": "query",
       "input_schema": {
         "type": "object",
         "properties": {},
         "additionalProperties": false
       },
-      "sql": "SELECT id,script_id,device_id,at_second,anchor,offset_seconds,kind,action,value_json FROM keyframes ORDER BY script_id,device_id,action,anchor,at_second,offset_seconds,id LIMIT ?",
+      "sql": "SELECT id,script_id,device_id,at_second,anchor,offset_seconds,randomize_minutes,kind,action,value_json FROM keyframes ORDER BY script_id,device_id,action,anchor,at_second,offset_seconds,id LIMIT ?",
       "bindings": [
         {
           "source": "runtime",
@@ -395,6 +396,10 @@
         },
         {
           "name": "offset_seconds",
+          "type": "integer"
+        },
+        {
+          "name": "randomize_minutes",
           "type": "integer"
         },
         {

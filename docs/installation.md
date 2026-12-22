@@ -34,6 +34,22 @@ sudo mariadb < config/schema.sql
 
 Copy `config/provision-accounts.sql.template` to a protected temporary file and replace the two placeholders with **different** random passwords. Run that file as a MariaDB administrator, then remove the temporary copy. The template creates `lightingagent` for the collector and `mcp_lighting` for MariaDB-MCP. Put the corresponding passwords in separate protected files. `CREATE USER IF NOT EXISTS` does not change an existing user's password; verify existing accounts before relying on this template for an upgrade.
 
+### Upgrade for randomized events
+
+For an existing installation, back up `lightingagent` and stop the controller.
+Run the following command from the extracted package as a database administrator
+before starting the updated controller or installing the updated MCP profile.
+
+```sh
+sudo mariadb < config/upgrade-randomization.sql
+```
+
+This adds `keyframes.randomize_minutes` with a default of zero for existing
+events. A fresh install already has the column. The same table permissions
+cover the new field. Restart the controller after installing the new build.
+If using MariaDB-MCP, update its Lighting profile and restart MCP to expose
+the window in `list_keyframes`.
+
 ## 3. Configure the controller
 
 Edit `/etc/lighting-agent/controller.json` and the files under `/etc/lighting-agent/credentials/`. The installer initially copies three credential examples; for HS103, KP115, P100 or P135, create a `tplink.json` (or another named file) from `config/credentials/tplink.example.json` if needed. Use the local MariaDB socket path in `database.json`. In Basic mode, replace the web password placeholder with a random value of at least 24 characters. In Authentik mode, set `web_auth_mode` to `authentik_proxy`, remove `web_credentials_file`, and bind the controller to `127.0.0.1`. Do not store secrets in `controller.json` or under the release tree.

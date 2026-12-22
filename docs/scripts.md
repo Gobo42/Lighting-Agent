@@ -6,6 +6,47 @@ Leave **Enable this script after saving** off while preparing and checking a scr
 
 The editor saves the whole script. Select an existing script to edit it, or choose **New script** to create another. Unsaved changes prompt before switching scripts. Existing single-action rows at the same time and device appear together in one block. A script can have at most 1,000 actions across its blocks. Duplicate actions for the same device, anchor, time and offset are rejected. If the browser reports that a save response was lost, check the script list before retrying: the database save may have succeeded.
 
+## Randomize a block
+
+For a lamp that switches off once between midnight and 2 a.m., add a
+**Clock block**, select the lamp, set **Local time** to **01:00**, and
+choose **Power → Off**. Set **Randomize ±** to **1** and **Unit** to
+**Hours**. **60 Minutes** gives the same window. Check **Today's timeline**
+for the window and today's chosen time. Zero keeps the original timing.
+
+The same block in a JSON script looks like this.
+
+```json
+{
+  "device_id": "hs103-lamp",
+  "at_second": 3600,
+  "randomize_hours": 1,
+  "actions": [{"action": "power", "kind": "independent", "value": false}]
+}
+```
+
+Use either `randomize_hours` or `randomize_minutes`. The maximum shift
+in each direction is 12 hours (720 minutes). Fractional hours such as 1.5
+are accepted when they convert to whole minutes. The database stores minutes.
+Omit both fields for fixed timing.
+
+Each local date gets an independent pseudorandom pick at one-second resolution,
+including both ends of the window. There is no repeating weekday schedule.
+Two days can land close together by chance. All actions in a block share the
+pick. The time stays the same across previews and restarts. Renaming the
+script, changing the device or editing timing settings can change it.
+The controller generates an installation-specific random seed on first
+startup. Preserve `random-timing.json` in the configured state directory
+when moving the service to keep the same picks. A solar offset applies first.
+An event can move into the previous or next day. Avoid overlapping windows if
+order matters. At the exact same instant, off wins over on within one script.
+
+The scheduler checks the chosen time even between regular fade samples.
+A single randomized step for a device and action fires once daily, so an
+off-only script works without an on event. With multiple targets the scheduler
+orders the chosen times and uses them as fade endpoints. Execution can lag
+slightly while the controller handles other work.
+
 ## Import a JSON file or delete a script
 
 Reserved [recovery plugs](configuration.md#recovery-plugs) are excluded from the editor and cannot be targeted by imported scripts. Schedule the light itself. To reserve a plug that already has keyframes, remove those keyframes from all scripts, including disabled ones.

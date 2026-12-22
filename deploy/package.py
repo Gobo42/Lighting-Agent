@@ -96,7 +96,7 @@ def main():
     (app / "config/mcp/credentials").mkdir(mode=0o700, parents=True)
     for name in ("controller.example.json", "credentials.example.json", "schema.sql",
                  "upgrade-solar.sql", "upgrade-script-mode.sql", "upgrade-device-settings.sql",
-                 "upgrade-device-mac.sql",
+                 "upgrade-device-mac.sql", "upgrade-randomization.sql",
                  "solar-script.example.json", "clock-script.example.json",
                  "p135-daylight.example.json", "provision-accounts.sql.template"):
         shutil.copyfile(ROOT / "config" / name, app / "config" / name)

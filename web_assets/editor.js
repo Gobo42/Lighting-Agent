@@ -169,6 +169,8 @@ function actionHtml(item, index, actionIndex, frame) {
 
 function blockHtml(frame, index) {
   const solar = frame.anchor !== "clock";
+  const hours = frame.randomize_hours !== undefined;
+  const radius = frame.randomize_hours ?? frame.randomize_minutes ?? 0;
   const timing = solar
     ? `<label>Solar event<select data-index="${index}" data-field="anchor">${["dawn", "sunrise", "noon", "sunset", "dusk"].map(anchor => option(anchor, anchor === "noon" ? "Solar noon" : anchor, frame.anchor === anchor)).join("")}</select></label>
        <label>Offset · minutes<input data-index="${index}" data-field="offset" type="number" min="-120" max="120" step="any" value="${esc(frame.offset_seconds / 60)}"></label>`
@@ -180,7 +182,15 @@ function blockHtml(frame, index) {
       <label>Device<select data-index="${index}" data-field="device_id">${devices.map(device => option(device.id, device.name, frame.device_id === device.id)).join("")}</select></label>
       <label>Time source<select data-index="${index}" data-field="source">${option("clock", "Clock time", !solar)}${option("solar", "Solar event", solar)}</select></label>
       ${timing}
-    </div><div class="block-actions-list">${frame.actions.map((item, actionIndex) => actionHtml(item, index, actionIndex, frame)).join("")}</div>
+    </div>
+    <div class="random-window">
+      <label>Randomize ±<input data-index="${index}" data-field="radius" type="number" min="0" max="${hours ? 12 : 720}" step="${hours ? "any" : 1}" value="${esc(radius)}"></label>
+      <label>Unit<select data-index="${index}" data-field="unit">
+        ${option("minutes", "Minutes", !hours)}${option("hours", "Hours", hours)}
+      </select></label>
+      <span class="hint">One time per day for the entire block. Set to 0 for fixed timing.</span>
+    </div>
+    <div class="block-actions-list">${frame.actions.map((item, actionIndex) => actionHtml(item, index, actionIndex, frame)).join("")}</div>
     <button class="quiet" data-add-action="${index}" ${frame.actions.length >= actionsFor(frame.device_id).length ? "disabled" : ""}>+ Add action at this time</button></article>`;
 }
 
@@ -249,9 +259,12 @@ function loadScript(script) {
     const anchor = frame.anchor ?? "clock";
     const at_second = frame.at_second ?? 86400;
     const offset_seconds = frame.offset_seconds ?? 0;
-    const key = JSON.stringify([frame.device_id, anchor, at_second, offset_seconds]);
+    const minutes = frame.randomize_minutes ?? (frame.randomize_hours ?? 0) * 60;
+    const randomization = !minutes ? {} : minutes % 60 === 0
+      ? {randomize_hours: minutes / 60} : {randomize_minutes: minutes};
+    const key = JSON.stringify([frame.device_id, anchor, at_second, offset_seconds, minutes]);
     if (!grouped.has(key)) grouped.set(key, {device_id: frame.device_id, anchor,
-      at_second, offset_seconds, actions: []});
+      at_second, offset_seconds, ...randomization, actions: []});
     for (const item of frame.actions ?? [frame]) {
       grouped.get(key).actions.push({kind: item.kind, action: item.action, value: clone(item.value)});
     }
@@ -363,9 +376,10 @@ async function resolveLocation() {
   }
 }
 
-function localTime(value, zone) {
+function localTime(value, zone, seconds = false) {
   return new Intl.DateTimeFormat(undefined, {
-    timeZone: zone, weekday: "short", hour: "2-digit", minute: "2-digit"
+    timeZone: zone, weekday: "short", hour: "2-digit", minute: "2-digit",
+    second: seconds ? "2-digit" : undefined
   }).format(new Date(value));
 }
 
@@ -381,7 +395,10 @@ async function preview() {
     byId("timeline").innerHTML = result.keyframes.map(item => {
       const entry = entries[item.index];
       const frame = entry.frame;
-      const when = item.scheduled_at ? localTime(item.scheduled_at, result.timezone) : "Unavailable";
+      const when = item.scheduled_at ? localTime(item.scheduled_at, result.timezone, !!item.window_start) : "Unavailable";
+      const windowText = item.window_start
+        ? `Daily window · ${localTime(item.window_start, result.timezone)} – ${localTime(item.window_end, result.timezone)}`
+        : "";
       const source = frame.anchor === "clock" ? "Clock" : frame.anchor === "noon"
         ? "Solar noon" : frame.anchor[0].toUpperCase() + frame.anchor.slice(1);
       const offset = frame.anchor === "clock" || !frame.offset_seconds ? ""
@@ -391,7 +408,8 @@ async function preview() {
       const scaled = JSON.stringify(item.scaled_value);
       return `<div class="timeline-item${item.scheduled_at ? "" : " unavailable"}">
         <time>${esc(when)}</time><div><strong>${esc(deviceFor(item.device_id)?.name ?? item.device_id)} · ${esc(item.action.replaceAll("_", " "))}</strong>
-        <small>${esc(source + offset)} · ${transition} · ${esc(target)}${target === scaled ? "" : ` → scheduled ${esc(scaled)}`}</small></div>
+        <small>${esc(source + offset)} · ${transition} · ${esc(target)}${target === scaled ? "" : ` → scheduled ${esc(scaled)}`}</small>
+        ${windowText ? `<small class="window-text">${esc(windowText)}</small>` : ""}</div>
         <button class="quiet" data-jump="${entry.blockIndex}">Edit</button></div>`;
     }).join("");
   } catch (error) {
@@ -469,6 +487,15 @@ function handleBlockChange(target) {
     try {frame.at_second = clockSeconds(target.value);}
     catch {frame.at_second = -1;}
   } else if (field === "offset") frame.offset_seconds = Math.round(Number(target.value) * 60);
+  else if (field === "radius" || field === "unit") {
+    const controls = target.closest(".random-window");
+    const unit = controls.querySelector('[data-field="unit"]').value;
+    const value = controls.querySelector('[data-field="radius"]').value;
+    delete frame.randomize_hours;
+    delete frame.randomize_minutes;
+    frame["randomize_" + unit] = value === "" ? null : Number(value);
+    rerender = field === "unit";
+  }
   else if (field === "action" && item) {
     item.action = target.value;
     item.value = defaultValue(item.action, frame.device_id);

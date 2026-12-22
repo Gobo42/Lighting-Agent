@@ -95,6 +95,9 @@ class EditorTests(unittest.TestCase):
         for marker in ("add-clock", "add-solar", "plus-code", "timezone-select", "timeline"):
             self.assertIn(marker, html)
         self.assertIn("/api/scripts/preview", script)
+        self.assertIn("Randomize ±", script)
+        self.assertIn("randomize_hours", script)
+        self.assertIn("randomize_minutes", script)
         with self.assertRaises(ValueError):
             web_asset("../credentials/web.json")
 

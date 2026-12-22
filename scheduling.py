@@ -1,10 +1,12 @@
-"""Daily keyframes sampled at the configured update interval."""
+"""Daily keyframes, regular fade samples and randomized event times."""
 
 from __future__ import annotations
 
+from bisect import bisect_left
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta, timezone
 from functools import lru_cache
+from random import Random
 from zoneinfo import ZoneInfo
 
 from astral import Observer
@@ -48,26 +50,96 @@ def interpolate(start: object, end: object, fraction: float) -> object:
     return start
 
 
+@lru_cache(maxsize=8192)
+def _pick_time(day, zone, name, device, anchor, at_second, offset, minutes, base):
+    # No row IDs or action names: a draft, saved rows and a restarted worker
+    # must all pick the same instant for every action in the block.
+    rng = Random(repr((day.isoformat(), zone.key, name, device, anchor, at_second, offset)))
+    # Choose a second uniformly, including both ends. Work in local wall time.
+    radius = minutes * 60
+    shift = rng.randint(-radius, radius)
+    moment = base + timedelta(seconds=shift)
+    if moment.astimezone(timezone.utc).astimezone(zone) == moment:
+        return moment
+    # The pick fell in a spring-forward gap. Find the valid seconds on
+    # either side, even when the gap covers the entire window.
+    def missing(second):
+        candidate = base + timedelta(seconds=second)
+        return candidate.astimezone(timezone.utc).astimezone(zone) != candidate
+
+    left = bisect_left(range(-radius, shift), True, key=missing)
+    right = bisect_left(range(radius, shift, -1), True, key=missing)
+    if left + right == 0:
+        return None
+    pick = rng.randrange(left + right)
+    return base + timedelta(seconds=pick - radius if pick < left else radius - (pick - left))
+
+
+def timing_key(script):
+    return (script.get("_timing_seed", ""), script.get("name", ""))
+
+
+def block_time(frame, day, zone, location=None, twilight="civil", name=""):
+    """Resolve a nominal local date, including offsets that cross midnight."""
+    anchor = frame.get("anchor", "clock")
+    offset = frame.get("offset_seconds", 0)
+    if anchor == "clock":
+        base = datetime.combine(day, time.min, zone) + timedelta(seconds=frame["at_second"])
+    else:
+        if location is None:
+            return None
+        event = solar_day(day, location["latitude"], location["longitude"], zone.key, twilight)[anchor]
+        if event is None:
+            return None
+        base = event + timedelta(seconds=offset)
+    minutes = frame.get("randomize_minutes", 0)
+    if not minutes:
+        return base
+    return _pick_time(day, zone, name, frame["device_id"], anchor, frame.get("at_second", 86400),
+                      offset, minutes, base)
+
+
+def random_events(script, start, end):
+    """Yield randomized action times in (start, end], including adjacent dates."""
+    if not script["enabled"]:
+        return
+    zone = ZoneInfo(script["timezone"])
+    today = start.astimezone(zone).date()
+    for frame in script["keyframes"]:
+        if not frame.get("randomize_minutes"):
+            continue
+        for delta in (-1, 0, 1):
+            moment = block_time(frame, today + timedelta(days=delta), zone, script.get("location"),
+                                script.get("twilight", "civil"), timing_key(script))
+            if moment is not None:
+                utc = moment.astimezone(timezone.utc)
+                if start < utc <= end:
+                    yield utc, (frame["device_id"], frame["action"])
+
+
+def standalone_event(frames):
+    """A single randomized step (e.g. off at night) is a daily command, not a constant."""
+    return (len(frames) == 1 and frames[0].get("randomize_minutes", 0) > 0
+            and frames[0]["kind"] == "independent")
+
+
 def effective(frames: list[dict], when: datetime, zone: ZoneInfo,
-              location: dict | None = None, twilight: str = "civil") -> object | None:
+              location: dict | None = None, twilight: str = "civil", name: str = "") -> object | None:
     local_day = when.astimezone(zone).date()
     timeline = []
-    for offset in (-2, -1, 0, 1):
+    # Tomorrow's only event may move before tonight, so include the following day too.
+    days = (-2, -1, 0, 1, 2) if any(f.get("randomize_minutes") for f in frames) else (-2, -1, 0, 1)
+    for offset in days:
         day = local_day + timedelta(days=offset)
         for frame in frames:
-            anchor = frame.get("anchor", "clock")
-            if anchor == "clock":
-                local_time = datetime.combine(day, time.min, zone) + timedelta(seconds=frame["at_second"])
-            else:
-                if location is None:
-                    return None
-                events = solar_day(day, location["latitude"], location["longitude"], zone.key, twilight)
-                local_time = events[anchor]
-                if local_time is None:
-                    return None
-                local_time += timedelta(seconds=frame.get("offset_seconds", 0))
+            local_time = block_time(frame, day, zone, location, twilight, name)
+            if local_time is None:
+                if frame.get("anchor", "clock") == "clock":
+                    continue  # This day's entire window falls in a DST gap.
+                return None
             timeline.append((local_time.astimezone(timezone.utc), frame))
-    timeline.sort(key=lambda item: item[0])
+    # Resolve coincident power commands consistently regardless of SQL row order.
+    timeline.sort(key=lambda item: (item[0], item[1]["value"] is False))
     previous = None
     for moment, frame in timeline:
         if moment > when:
@@ -82,14 +154,35 @@ def effective(frames: list[dict], when: datetime, zone: ZoneInfo,
     return previous[1]["value"] if previous else None
 
 
+def track_values(script, frames, tick, before, last_event):
+    """Compare against the last sample, including any intermediate event on this track."""
+    args = (ZoneInfo(script["timezone"]), script.get("location"),
+            script.get("twilight", "civil"), timing_key(script))
+    if last_event is not None and last_event < tick:
+        before = last_event
+    return effective(frames, tick, *args), effective(frames, before, *args)
+
+
+def power_sample(script, frames, tick, before, event, event_only):
+    """Share identical power gating between local and cross-script settings."""
+    if not frames or (standalone_event(frames) and event != tick):
+        return None
+    current, previous = track_values(script, frames, tick, before, event)
+    if event == tick:
+        previous = None  # Reassert settings at an explicit power-on.
+    elif event_only:
+        previous = current
+    return current, previous
+
+
 def due_changes(script: dict, tick: datetime, interval: int, force: bool = False,
-                resume_devices: set[str] | None = None) -> list[dict]:
-    """Return only values that changed since the preceding tick."""
+                resume_devices: set[str] | None = None, *, events=None, event_only=False) -> list[dict]:
+    """Return changed targets and explicit randomized actions at this instant."""
     if not script["enabled"]:
         return []
-    zone = ZoneInfo(script["timezone"])
-    location = script.get("location")
-    twilight = script.get("twilight", "civil")
+    before = tick - timedelta(seconds=interval)
+    if events is None:
+        events = {key: moment for moment, key in sorted(random_events(script, before, tick))}
     grouped = defaultdict(list)
     power_by_device = {}
     for frame in script["keyframes"]:
@@ -99,18 +192,21 @@ def due_changes(script: dict, tick: datetime, interval: int, force: bool = False
     changes = []
     for (device_id, action), frames in grouped.items():
         power_frames = power_by_device.get(device_id)
-        power_now = (effective(power_frames, tick, zone, location, twilight)
-                     if power_frames else None)
-        if action != "power" and power_frames and power_now is not True:
+        power_event = events.get((device_id, "power"))
+        power = power_sample(script, power_frames, tick, before, power_event, event_only)
+        if action != "power" and power and power[0] is not True:
             continue
-        power_before = (effective(power_frames, tick - timedelta(seconds=interval),
-                                  zone, location, twilight) if power_frames else None)
-        current = effective(frames, tick, zone, location, twilight)
-        previous = effective(frames, tick - timedelta(seconds=interval), zone, location, twilight)
+        last_event = events.get((device_id, action))
+        hit = last_event == tick
+        if standalone_event(frames) and not hit:
+            continue
         turning_on = (action != "power" and
-                      ((power_frames and power_now is True and power_before is not True) or
+                      ((power and power[0] is True and power[1] is not True) or
                        (resume_devices and device_id in resume_devices)))
-        if current is not None and (force or turning_on or current != previous):
+        if event_only and not (hit or turning_on or force):
+            continue
+        current, previous = track_values(script, frames, tick, before, last_event)
+        if current is not None and (force or hit or turning_on or current != previous):
             changes.append({"device_id": device_id, "action": action, "value": current})
     return changes
 

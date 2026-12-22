@@ -148,7 +148,7 @@ class Store:
             cur.execute("SELECT id,name,timezone,latitude,longitude,twilight,mode,enabled,revision FROM scripts ORDER BY name")
             scripts = cur.fetchall()
             cur.execute("SELECT k.id,k.script_id,k.device_id,k.at_second,k.anchor,k.offset_seconds,"
-                        "k.kind,k.action,k.value_json "
+                        "k.randomize_minutes,k.kind,k.action,k.value_json "
                         "FROM keyframes k ORDER BY k.script_id,k.device_id,k.action,k.at_second")
             frames = cur.fetchall()
             cur.execute("SELECT script_id,device_id,brightness_scale FROM script_device_settings")
@@ -203,9 +203,9 @@ class Store:
                             "VALUES (%s,%s,%s)", (script_id, device_id, scale))
             for frame in frames:
                 cur.execute("INSERT INTO keyframes (script_id,device_id,at_second,anchor,offset_seconds,"
-                            "kind,action,value_json) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                            "randomize_minutes,kind,action,value_json) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                             (script_id, frame["device_id"], frame["at_second"], frame["anchor"],
-                             frame["offset_seconds"], frame["kind"], frame["action"],
+                             frame["offset_seconds"], frame.get("randomize_minutes", 0), frame["kind"], frame["action"],
                              compact(frame["value"])))
             conn.commit()
         return script_id
