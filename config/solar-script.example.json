@@ -1,0 +1,40 @@
+{
+  "name": "Example daylight simulation",
+  "timezone": "Europe/London",
+  "location": {"plus_code": "9C3XGW22+222"},
+  "twilight": "civil",
+  "mode": "colour",
+  "enabled": false,
+  "keyframes": [
+    {
+      "device_id": "skylora-demo",
+      "anchor": "dawn",
+      "actions": [
+        {"action": "power", "kind": "independent", "value": true},
+        {"action": "color_hsv", "kind": "independent",
+         "value": {"hue": 30, "saturation": 600, "brightness": 10}}
+      ]
+    },
+    {
+      "device_id": "skylora-demo",
+      "anchor": "noon",
+      "kind": "dependent",
+      "action": "color_hsv",
+      "value": {"hue": 45, "saturation": 100, "brightness": 800}
+    },
+    {
+      "device_id": "skylora-demo",
+      "anchor": "dusk",
+      "kind": "dependent",
+      "action": "color_hsv",
+      "value": {"hue": 30, "saturation": 600, "brightness": 10}
+    },
+    {
+      "device_id": "skylora-demo",
+      "anchor": "dusk",
+      "kind": "independent",
+      "action": "power",
+      "value": false
+    }
+  ]
+}

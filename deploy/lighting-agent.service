@@ -1,0 +1,26 @@
+[Unit]
+Description=Lighting Agent controller
+After=network-online.target mariadb.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=lightingagent
+Group=lightingagent
+WorkingDirectory=/var/lib/lighting-agent
+ExecStart=/opt/lighting-agent/current/bin/lighting-controller/lighting-controller --config /etc/lighting-agent/controller.json
+Restart=on-failure
+RestartSec=5
+UMask=0027
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+StateDirectory=lighting-agent
+StateDirectoryMode=0750
+RuntimeDirectory=lighting-agent
+RuntimeDirectoryMode=0750
+ReadWritePaths=/var/lib/lighting-agent /run/lighting-agent
+
+[Install]
+WantedBy=multi-user.target

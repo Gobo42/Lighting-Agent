@@ -1,0 +1,20 @@
+{
+  "database_credentials_file": "credentials/database.json",
+  "web_auth_mode": "basic",
+  "web_credentials_file": "credentials/web.json",
+  "update_interval_seconds": 300,
+  "web_listen": "127.0.0.1",
+  "web_port": 8892,
+  "log_level": "INFO",
+  "devices": [
+    {
+      "id": "skylora-demo",
+      "name": "Demo skylight",
+      "adapter": "skylora",
+      "host": "192.0.2.10",
+      "mac": "02:00:00:00:00:10",
+      "credentials_file": "credentials/skylora.json",
+      "enabled": true
+    }
+  ]
+}

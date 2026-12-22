@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Devices · Lighting Agent</title>
+  <style>
+    :root{color-scheme:dark;--bg:#040805;--panel:#0a120c;--line:#294b33;--text:#d7f5df;--muted:#9bb7a4;--accent:#22c55e;--link:#4ade80;font-family:Inter,system-ui,sans-serif}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 85% 0%,#17331e 0%,transparent 35%),var(--bg);color:var(--text)}
+    main{max-width:1120px;margin:auto;padding:28px 20px 70px}h1,h2{font-family:"JetBrains Mono",ui-monospace,monospace;letter-spacing:-.02em}h1{font-size:30px;margin:0;color:var(--link)}h2{font-size:19px;margin:0 0 12px}p{line-height:1.5}small,.muted{color:var(--muted)}a{color:var(--link)}
+    header{display:flex;justify-content:space-between;align-items:center;gap:20px;border-bottom:1px solid var(--line);padding-bottom:22px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-top:24px}.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;box-shadow:0 10px 30px #0003}.fields{display:grid;gap:14px;margin-top:18px}label{display:grid;gap:7px;color:#bad7c2;font-size:13px;font-weight:600}input,button{font:inherit}input{background:#071008;border:1px solid #315740;border-radius:8px;color:var(--text);padding:10px;min-width:0}input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--link);outline-offset:2px}.toggle{display:flex;align-items:center;gap:10px}input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}button{border:0;border-radius:8px;background:var(--accent);color:#03140a;font-weight:700;padding:10px 14px;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}.status{margin-top:18px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;color:var(--link)}.warning{color:#ffd0c8;border-color:#704038;background:#261410;padding:10px;border-radius:8px}.good{color:#9ff5b7}.card-actions{display:flex;align-items:center;gap:12px;margin-top:18px;flex-wrap:wrap}
+    [hidden]{display:none!important}select{font:inherit;padding:10px;background:#071008;border:1px solid #315740;color:var(--text);border-radius:8px;min-width:0}
+    .recovery-options{display:grid;gap:12px;border-left:2px solid var(--line);padding-left:12px}
+    .reset{background:transparent;color:#ffc29c;border:1px solid #a65936}
+    .section-title{font-size:14px;letter-spacing:.08em;text-transform:uppercase;margin:32px 0 0;color:var(--muted)}
+    #restarts{grid-template-columns:repeat(auto-fit,minmax(min(100%,375px),1fr))}
+    #restarts .card{border-top:2px solid var(--accent)}#restarts p{margin:10px 0 0;font-size:14px}
+    @media(max-width:600px){main{padding:18px 12px 45px}header{align-items:flex-start;flex-direction:column}.grid{grid-template-columns:1fr}}
+  </style>
+  <script src="/assets/devices.js" defer></script>
+</head>
+<body>
+<main>
+  <header><div><h1>Device management</h1><p class="muted">Review physical identity, update IP addresses, and enable devices after a successful read.</p></div><a href="/">Back to scripts</a></header>
+  <p id="status" class="status" role="status" aria-live="polite">Loading devices…</p>
+  <section id="recovery-section" hidden>
+    <h2 class="section-title">Equipment recovery</h2>
+    <div id="restarts" class="grid"></div>
+    <p id="restart-result" role="status"></p>
+  </section>
+  <h2 class="section-title">Device settings</h2>
+  <div id="device-list" class="grid"></div>
+  <p class="muted">The MAC identifies the physical device. A failed read may mean it is offline, its IP changed, or local authentication failed. Check the DHCP lease for the MAC shown here; saving an enabled device tests its new address before applying it.</p>
+</main>
+</body>
+</html>

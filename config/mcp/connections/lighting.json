@@ -1,0 +1,5 @@
+{
+  "socket": "/run/mysqld/mysqld.sock",
+  "database": "lightingagent",
+  "credentials_file": "../credentials/lighting.json"
+}

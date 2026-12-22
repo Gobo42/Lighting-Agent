@@ -1,0 +1,755 @@
+{
+  "version": 1,
+  "app_id": "lighting",
+  "description": "Lighting commands and verified device state",
+  "connection_file": "../connections/lighting.json",
+  "database_user": "mcp_lighting",
+  "access": "read_write",
+  "grants": [
+    {
+      "table": "devices",
+      "privileges": [
+        "SELECT"
+      ]
+    },
+    {
+      "table": "device_state",
+      "privileges": [
+        "SELECT"
+      ]
+    },
+    {
+      "table": "scripts",
+      "privileges": [
+        "SELECT"
+      ]
+    },
+    {
+      "table": "script_device_settings",
+      "privileges": ["SELECT"]
+    },
+    {
+      "table": "solar_days",
+      "privileges": [
+        "SELECT"
+      ]
+    },
+    {
+      "table": "keyframes",
+      "privileges": [
+        "SELECT"
+      ]
+    },
+    {
+      "table": "commands",
+      "privileges": [
+        "SELECT",
+        "INSERT"
+      ]
+    }
+  ],
+  "schema_checks": [
+    {
+      "table": "devices",
+      "columns": [
+        "id",
+        "name",
+        "adapter",
+        "mac",
+        "enabled",
+        "capabilities"
+      ]
+    },
+    {
+      "table": "device_state",
+      "columns": [
+        "device_id",
+        "power_on",
+        "brightness",
+        "observed_at"
+      ]
+    },
+    {
+      "table": "scripts",
+      "columns": [
+        "id",
+        "name",
+        "timezone",
+        "mode",
+        "enabled"
+      ]
+    },
+    {
+      "table": "script_device_settings",
+      "columns": ["script_id", "device_id", "brightness_scale"]
+    },
+    {
+      "table": "keyframes",
+      "columns": [
+        "id",
+        "script_id",
+        "device_id",
+        "at_second",
+        "action",
+        "value_json"
+      ]
+    },
+    {
+      "table": "commands",
+      "columns": [
+        "id",
+        "request_key",
+        "device_id",
+        "source",
+        "action",
+        "value_json",
+        "status",
+        "due_at",
+        "expires_at"
+      ]
+    },
+    {
+      "table": "solar_days",
+      "columns": [
+        "script_id",
+        "local_date",
+        "revision",
+        "status",
+        "dawn_at",
+        "sunrise_at",
+        "noon_at",
+        "sunset_at",
+        "dusk_at"
+      ]
+    }
+  ],
+  "tools": [
+    {
+      "name": "list_devices",
+      "description": "Configured devices and their latest observed state; queued is not applied.",
+      "kind": "query",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "sql": "SELECT d.id,d.name,d.adapter,d.mac,d.enabled,d.capabilities,s.power_on,s.mode,s.brightness,s.color_temperature,s.hue,s.saturation,s.color_brightness,s.observed_at,s.last_error FROM devices d LEFT JOIN device_state s ON d.id=s.device_id ORDER BY d.id LIMIT ?",
+      "bindings": [
+        {
+          "source": "runtime",
+          "name": "fetch_limit",
+          "db_type": "integer"
+        }
+      ],
+      "fields": [
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "adapter",
+          "type": "string"
+        },
+        {
+          "name": "mac",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "capabilities",
+          "type": "json"
+        },
+        {
+          "name": "power_on",
+          "type": "boolean",
+          "nullable": true
+        },
+        {
+          "name": "mode",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "brightness",
+          "type": "integer",
+          "nullable": true
+        },
+        {
+          "name": "color_temperature",
+          "type": "integer",
+          "nullable": true
+        },
+        {
+          "name": "hue",
+          "type": "integer",
+          "nullable": true
+        },
+        {
+          "name": "saturation",
+          "type": "integer",
+          "nullable": true
+        },
+        {
+          "name": "color_brightness",
+          "type": "integer",
+          "nullable": true
+        },
+        {
+          "name": "observed_at",
+          "type": "timestamp",
+          "nullable": true
+        },
+        {
+          "name": "last_error",
+          "type": "string",
+          "nullable": true
+        }
+      ],
+      "max_rows": 100,
+      "default_limit": 100
+    },
+    {
+      "name": "recent_commands",
+      "description": "Recent commands and readback outcomes; applied means verified by readback.",
+      "kind": "query",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "sql": "SELECT id,device_id,source,action,value_json,status,created_at,due_at,finished_at,error_code,observed_json FROM commands ORDER BY id DESC LIMIT ?",
+      "bindings": [
+        {
+          "source": "runtime",
+          "name": "fetch_limit",
+          "db_type": "integer"
+        }
+      ],
+      "fields": [
+        {
+          "name": "id",
+          "type": "bigint"
+        },
+        {
+          "name": "device_id",
+          "type": "string"
+        },
+        {
+          "name": "source",
+          "type": "string"
+        },
+        {
+          "name": "action",
+          "type": "string"
+        },
+        {
+          "name": "value_json",
+          "type": "json"
+        },
+        {
+          "name": "status",
+          "type": "string"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "due_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "finished_at",
+          "type": "timestamp",
+          "nullable": true
+        },
+        {
+          "name": "error_code",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "observed_json",
+          "type": "json",
+          "nullable": true
+        }
+      ],
+      "max_rows": 100,
+      "default_limit": 100
+    },
+    {
+      "name": "list_scripts",
+      "description": "Daily lighting scripts and enablement.",
+      "kind": "query",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "sql": "SELECT id,name,timezone,twilight,mode,enabled,revision,updated_at FROM scripts ORDER BY id LIMIT ?",
+      "bindings": [
+        {
+          "source": "runtime",
+          "name": "fetch_limit",
+          "db_type": "integer"
+        }
+      ],
+      "fields": [
+        {
+          "name": "id",
+          "type": "bigint"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "timezone",
+          "type": "string"
+        },
+        {
+          "name": "twilight",
+          "type": "string"
+        },
+        {
+          "name": "mode",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "revision",
+          "type": "bigint"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp"
+        }
+      ],
+      "max_rows": 100,
+      "default_limit": 100
+    },
+    {
+      "name": "list_script_device_settings",
+      "description": "Per-device brightness scale for lighting scripts. Unlisted devices use 1.0; scheduled brightness is clamped to the device range.",
+      "kind": "query",
+      "input_schema": {"type": "object", "properties": {}, "additionalProperties": false},
+      "sql": "SELECT script_id,device_id,brightness_scale FROM script_device_settings ORDER BY script_id,device_id LIMIT ?",
+      "bindings": [{"source": "runtime", "name": "fetch_limit", "db_type": "integer"}],
+      "fields": [
+        {"name": "script_id", "type": "bigint"},
+        {"name": "device_id", "type": "string"},
+        {"name": "brightness_scale", "type": "decimal"}
+      ],
+      "max_rows": 500,
+      "default_limit": 500
+    },
+    {
+      "name": "list_keyframes",
+      "description": "Saved script targets and interpolation types.",
+      "kind": "query",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "sql": "SELECT id,script_id,device_id,at_second,anchor,offset_seconds,kind,action,value_json FROM keyframes ORDER BY script_id,device_id,action,anchor,at_second,offset_seconds,id LIMIT ?",
+      "bindings": [
+        {
+          "source": "runtime",
+          "name": "fetch_limit",
+          "db_type": "integer"
+        }
+      ],
+      "fields": [
+        {
+          "name": "id",
+          "type": "bigint"
+        },
+        {
+          "name": "script_id",
+          "type": "bigint"
+        },
+        {
+          "name": "device_id",
+          "type": "string"
+        },
+        {
+          "name": "at_second",
+          "type": "integer"
+        },
+        {
+          "name": "anchor",
+          "type": "string"
+        },
+        {
+          "name": "offset_seconds",
+          "type": "integer"
+        },
+        {
+          "name": "kind",
+          "type": "string"
+        },
+        {
+          "name": "action",
+          "type": "string"
+        },
+        {
+          "name": "value_json",
+          "type": "json"
+        }
+      ],
+      "max_rows": 500,
+      "default_limit": 500
+    },
+    {
+      "name": "list_solar_days",
+      "description": "Calculated dawn, sunrise, solar noon, sunset and dusk for each location-based script. Times are UTC; the script timezone identifies the local date. Unavailable events are null.",
+      "kind": "query",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "sql": "SELECT sd.script_id,s.name,s.timezone,sd.local_date,sd.status,sd.dawn_at,sd.sunrise_at,sd.noon_at,sd.sunset_at,sd.dusk_at FROM solar_days sd JOIN scripts s ON s.id=sd.script_id WHERE sd.revision=s.revision ORDER BY sd.local_date DESC,sd.script_id LIMIT ?",
+      "bindings": [
+        {
+          "source": "runtime",
+          "name": "fetch_limit",
+          "db_type": "integer"
+        }
+      ],
+      "fields": [
+        {
+          "name": "script_id",
+          "type": "bigint"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "timezone",
+          "type": "string"
+        },
+        {
+          "name": "local_date",
+          "type": "date"
+        },
+        {
+          "name": "status",
+          "type": "string"
+        },
+        {
+          "name": "dawn_at",
+          "type": "timestamp",
+          "nullable": true
+        },
+        {
+          "name": "sunrise_at",
+          "type": "timestamp",
+          "nullable": true
+        },
+        {
+          "name": "noon_at",
+          "type": "timestamp",
+          "nullable": true
+        },
+        {
+          "name": "sunset_at",
+          "type": "timestamp",
+          "nullable": true
+        },
+        {
+          "name": "dusk_at",
+          "type": "timestamp",
+          "nullable": true
+        }
+      ],
+      "max_rows": 100,
+      "default_limit": 100
+    },
+    {
+      "name": "queue_power",
+      "description": "Queue power for an enabled device. Inspect recent_commands for execution/readback. The executor rejects unsupported capabilities.",
+      "kind": "execute",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "request_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "device_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "maxLength": 64
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "request_key",
+          "device_id",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "sql": "INSERT INTO commands (request_key,device_id,source,action,value_json,due_at,expires_at) VALUES (?,?,'mcp','power',?,?,TIMESTAMPADD(SECOND,600,?))",
+      "bindings": [
+        {
+          "source": "argument",
+          "name": "request_key",
+          "db_type": "string"
+        },
+        {
+          "source": "argument",
+          "name": "device_id",
+          "db_type": "string"
+        },
+        {
+          "source": "argument",
+          "name": "value",
+          "db_type": "json"
+        },
+        {
+          "source": "runtime",
+          "name": "now_utc",
+          "db_type": "timestamp"
+        },
+        {
+          "source": "runtime",
+          "name": "now_utc",
+          "db_type": "timestamp"
+        }
+      ],
+      "max_affected_rows": 1,
+      "min_affected_rows": 1,
+      "return_last_insert_id": true,
+      "destructive": true,
+      "idempotent": false
+    },
+    {
+      "name": "queue_brightness",
+      "description": "Queue brightness for an enabled device. Inspect recent_commands for execution/readback. The executor rejects unsupported capabilities.",
+      "kind": "execute",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "request_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "device_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "maxLength": 64
+          },
+          "value": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          }
+        },
+        "required": [
+          "request_key",
+          "device_id",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "sql": "INSERT INTO commands (request_key,device_id,source,action,value_json,due_at,expires_at) VALUES (?,?,'mcp','brightness',?,?,TIMESTAMPADD(SECOND,600,?))",
+      "bindings": [
+        {
+          "source": "argument",
+          "name": "request_key",
+          "db_type": "string"
+        },
+        {
+          "source": "argument",
+          "name": "device_id",
+          "db_type": "string"
+        },
+        {
+          "source": "argument",
+          "name": "value",
+          "db_type": "json"
+        },
+        {
+          "source": "runtime",
+          "name": "now_utc",
+          "db_type": "timestamp"
+        },
+        {
+          "source": "runtime",
+          "name": "now_utc",
+          "db_type": "timestamp"
+        }
+      ],
+      "max_affected_rows": 1,
+      "min_affected_rows": 1,
+      "return_last_insert_id": true,
+      "destructive": true,
+      "idempotent": false
+    },
+    {
+      "name": "queue_color_temperature",
+      "description": "Queue color_temperature for an enabled device. Inspect recent_commands for execution/readback. The executor rejects unsupported capabilities.",
+      "kind": "execute",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "request_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "device_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "maxLength": 64
+          },
+          "value": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "required": [
+          "request_key",
+          "device_id",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "sql": "INSERT INTO commands (request_key,device_id,source,action,value_json,due_at,expires_at) VALUES (?,?,'mcp','color_temperature',?,?,TIMESTAMPADD(SECOND,600,?))",
+      "bindings": [
+        {
+          "source": "argument",
+          "name": "request_key",
+          "db_type": "string"
+        },
+        {
+          "source": "argument",
+          "name": "device_id",
+          "db_type": "string"
+        },
+        {
+          "source": "argument",
+          "name": "value",
+          "db_type": "json"
+        },
+        {
+          "source": "runtime",
+          "name": "now_utc",
+          "db_type": "timestamp"
+        },
+        {
+          "source": "runtime",
+          "name": "now_utc",
+          "db_type": "timestamp"
+        }
+      ],
+      "max_affected_rows": 1,
+      "min_affected_rows": 1,
+      "return_last_insert_id": true,
+      "destructive": true,
+      "idempotent": false
+    },
+    {
+      "name": "queue_color_hsv",
+      "description": "Queue color_hsv for an enabled device. Inspect recent_commands for execution/readback. The executor rejects unsupported capabilities.",
+      "kind": "execute",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "request_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "device_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "maxLength": 64
+          },
+          "value": {
+            "type": "object",
+            "properties": {
+              "hue": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 360
+              },
+              "saturation": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000
+              },
+              "brightness": {
+                "type": "integer",
+                "minimum": 10,
+                "maximum": 1000
+              }
+            },
+            "required": [
+              "hue",
+              "saturation",
+              "brightness"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "request_key",
+          "device_id",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "sql": "INSERT INTO commands (request_key,device_id,source,action,value_json,due_at,expires_at) VALUES (?,?,'mcp','color_hsv',?,?,TIMESTAMPADD(SECOND,600,?))",
+      "bindings": [
+        {
+          "source": "argument",
+          "name": "request_key",
+          "db_type": "string"
+        },
+        {
+          "source": "argument",
+          "name": "device_id",
+          "db_type": "string"
+        },
+        {
+          "source": "argument",
+          "name": "value",
+          "db_type": "json"
+        },
+        {
+          "source": "runtime",
+          "name": "now_utc",
+          "db_type": "timestamp"
+        },
+        {
+          "source": "runtime",
+          "name": "now_utc",
+          "db_type": "timestamp"
+        }
+      ],
+      "max_affected_rows": 1,
+      "min_affected_rows": 1,
+      "return_last_insert_id": true,
+      "destructive": true,
+      "idempotent": false
+    }
+  ]
+}

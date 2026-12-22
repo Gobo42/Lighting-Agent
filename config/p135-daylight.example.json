@@ -1,0 +1,14 @@
+{
+  "name": "Example dimmer daylight",
+  "timezone": "Europe/London",
+  "location": {"latitude": 51.5, "longitude": -0.1},
+  "twilight": "civil",
+  "enabled": false,
+  "keyframes": [
+    {"device_id": "p135-dimmer", "anchor": "dawn", "kind": "independent", "action": "power", "value": true},
+    {"device_id": "p135-dimmer", "anchor": "dawn", "kind": "independent", "action": "brightness", "value": 1},
+    {"device_id": "p135-dimmer", "anchor": "noon", "kind": "dependent", "action": "brightness", "value": 100},
+    {"device_id": "p135-dimmer", "anchor": "dusk", "kind": "dependent", "action": "brightness", "value": 1},
+    {"device_id": "p135-dimmer", "anchor": "dusk", "kind": "independent", "action": "power", "value": false}
+  ]
+}

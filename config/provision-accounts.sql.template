@@ -1,0 +1,12 @@
+-- Replace both placeholders with independent random passwords before running.
+-- Run this template with the MariaDB administrative account on the deployment host.
+CREATE USER IF NOT EXISTS 'lightingagent'@'localhost' IDENTIFIED BY 'REPLACE_LIGHTINGAGENT_PASSWORD';
+CREATE USER IF NOT EXISTS 'mcp_lighting'@'localhost' IDENTIFIED BY 'REPLACE_MCP_LIGHTING_PASSWORD';
+GRANT SELECT, INSERT, UPDATE, DELETE ON lightingagent.* TO 'lightingagent'@'localhost';
+GRANT SELECT ON lightingagent.devices TO 'mcp_lighting'@'localhost';
+GRANT SELECT ON lightingagent.device_state TO 'mcp_lighting'@'localhost';
+GRANT SELECT ON lightingagent.scripts TO 'mcp_lighting'@'localhost';
+GRANT SELECT ON lightingagent.script_device_settings TO 'mcp_lighting'@'localhost';
+GRANT SELECT ON lightingagent.solar_days TO 'mcp_lighting'@'localhost';
+GRANT SELECT ON lightingagent.keyframes TO 'mcp_lighting'@'localhost';
+GRANT SELECT, INSERT ON lightingagent.commands TO 'mcp_lighting'@'localhost';

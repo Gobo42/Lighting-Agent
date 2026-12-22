@@ -1,0 +1,9 @@
+{
+  "name": "Example evening plug",
+  "timezone": "Etc/UTC",
+  "enabled": false,
+  "keyframes": [
+    {"device_id": "hs103-lamp", "anchor": "clock", "at_second": 64800, "kind": "independent", "action": "power", "value": true},
+    {"device_id": "hs103-lamp", "anchor": "clock", "at_second": 82800, "kind": "independent", "action": "power", "value": false}
+  ]
+}

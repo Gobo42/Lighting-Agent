@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lighting Agent</title>
+  <style>
+    :root{color-scheme:dark;--bg:#040805;--panel:#0a120c;--raised:#122016;--line:#294b33;--text:#d7f5df;--muted:#9bb7a4;--accent:#22c55e;--link:#4ade80;font-family:Inter,system-ui,sans-serif}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 85% 0%,#17331e 0%,transparent 35%),var(--bg);color:var(--text)}
+    main{max-width:1240px;margin:auto;padding:28px 20px 70px}h1,h2,h3{font-family:"JetBrains Mono",ui-monospace,monospace;letter-spacing:-.02em}h1{font-size:30px;margin:0;color:var(--link)}h2{font-size:20px;margin:0}h3{font-size:16px;margin:0}p{line-height:1.5}.muted,small{color:var(--muted)}
+    header{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:10px 0 24px;border-bottom:1px solid var(--line)}header p{margin:6px 0 0}
+    section{margin-top:34px}.section-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:14px}.section-head p{margin:4px 0 0}
+    .panel,.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px #0003}.panel{padding:20px}.card{padding:16px}
+    button,input,select,textarea{font:inherit}button{border:1px solid transparent;border-radius:8px;background:var(--accent);color:#03140a;font-weight:700;padding:10px 14px;cursor:pointer}button:hover{filter:brightness(1.12)}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+    button.secondary{background:#18351f;color:var(--text);border-color:#315740}button.quiet{background:transparent;color:var(--link);border-color:var(--line)}button.danger{background:#40231f;color:#ffd0c8;border-color:#704038}button:disabled{opacity:.45;cursor:not-allowed}
+    input,select,textarea{background:#071008;border:1px solid #315740;border-radius:8px;color:var(--text);padding:10px;min-width:0}input[type=checkbox]{accent-color:var(--accent);width:18px;height:18px}input[type=number]{width:100%}input[type=search]{width:100%}label{display:grid;gap:7px;font-size:13px;color:#bad7c2;font-weight:600}
+    .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.grow{flex:1}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}.meta-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.full{grid-column:1/-1}
+    .status{margin:18px 0 0;padding:12px 14px;border-radius:8px;background:var(--raised);border:1px solid var(--line);color:var(--link)}.status.error{color:#ffc2b8;border-color:#704038;background:#261410}
+    .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:18px}.toolbar select{min-width:240px;flex:1}.toggle{display:flex;align-items:center;gap:10px;padding:10px 0;color:var(--text)}
+    .location-row{display:flex;gap:10px}.location-row input{flex:1}.hint{font-size:12px;color:var(--muted);margin:4px 0 0}.hint.good{color:var(--link)}.hint.error{color:#ffc2b8}
+    .block-actions{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0 14px}.blocks{display:grid;gap:12px}.block{border:1px solid #356343;background:linear-gradient(115deg,#102018,#0a120c);border-radius:12px;padding:16px}.block-head{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:14px}.block-title{display:flex;align-items:center;gap:9px}.badge{font:700 12px ui-monospace,monospace;background:#1a4529;color:#9ff5b7;padding:6px 9px;border-radius:6px}.block-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}.block-grid .wide{grid-column:span 2}.value-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.empty{border:1px dashed #42624a;border-radius:10px;padding:24px;text-align:center;color:var(--muted)}
+    .block-actions{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0 14px}.blocks{display:grid;gap:12px}.block{border:1px solid #356343;background:linear-gradient(115deg,#102018,#0a120c);border-radius:12px;padding:16px}.block-head{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:14px}.block-title{display:flex;align-items:center;gap:9px}.badge{font:700 12px ui-monospace,monospace;background:#1a4529;color:#9ff5b7;padding:6px 9px;border-radius:6px}.block-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}.block-grid .wide{grid-column:span 2}.value-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.empty{border:1px dashed #42624a;border-radius:10px;padding:24px;text-align:center;color:var(--muted)}.block-actions-list{display:grid;gap:10px;margin:16px 0}.action-row{padding:14px;background:#07150b;border:1px solid var(--line);border-radius:9px}.action-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}.action-head strong{font:700 13px ui-monospace,monospace;color:var(--link)}.action-head button{padding:6px 10px;font-size:12px}
+    .preview{margin-top:24px;border-top:1px solid var(--line);padding-top:18px}.timeline{display:grid;gap:8px;margin-top:12px}.timeline-item{display:grid;grid-template-columns:110px 1fr auto;gap:12px;align-items:center;background:#0c1b11;border:1px solid var(--line);border-radius:8px;padding:10px}.timeline-item time{font:700 13px ui-monospace,monospace;color:var(--link)}.timeline-item small{display:block}.timeline-item.unavailable{border-color:#704038}
+    .table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--muted)}.device-info{margin:8px 0 16px}details{margin-top:20px}summary{cursor:pointer;color:var(--link)}textarea{font-family:ui-monospace,monospace;width:100%;min-height:240px;margin-top:10px;font-size:12px}
+    @media(max-width:800px){.block-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){main{padding:18px 12px 50px}header{align-items:flex-start}.meta-grid,.block-grid{grid-template-columns:1fr}.block-grid .wide{grid-column:auto}.location-row{flex-wrap:wrap}.location-row button{width:100%}.timeline-item{grid-template-columns:1fr auto}.timeline-item time{grid-column:1/-1}}
+  </style>
+  <script src="/assets/editor.js" defer></script>
+</head>
+<body>
+<main>
+  <header><div><h1>Lighting Agent</h1><p class="muted">Design a day, then let the scheduler run it.</p></div><div class="row"><a href="/devices" style="color:var(--link)">Manage devices</a><button id="refresh" class="secondary">Refresh</button></div></header>
+  <p id="message" class="status" role="status" aria-live="polite">Loading…</p>
+  <section aria-labelledby="scripts-heading">
+    <div class="section-head"><div><h2 id="scripts-heading">Daily scripts</h2><p class="muted">Each clock or solar block can set several actions. Brightness and color keep progressing while power is off, then resume at their current values when power turns on.</p></div></div>
+    <div class="panel">
+      <div class="toolbar"><label class="grow">Script<select id="script-select"><option value="">New script</option></select></label><button id="new-script" class="secondary">New script</button><button id="save-script">Save script</button><button id="delete-script" class="danger" disabled>Delete script</button></div>
+      <div class="meta-grid">
+        <label>Script name<input id="script-name" maxlength="128" placeholder="Evening lights"></label>
+        <label class="toggle"><input id="script-enabled" type="checkbox"> Enable this script after saving</label>
+        <div><label for="timezone-search">Find a timezone</label><input id="timezone-search" type="search" placeholder="Search city or region" autocomplete="off"></div>
+        <label>Timezone<select id="timezone-select"></select></label>
+        <div class="full"><label for="plus-code">Location Plus Code</label><div class="location-row"><input id="plus-code" placeholder="849VCWC8+R9 or CWC8+R9 Mountain View, California" autocomplete="off"><button id="resolve-location" class="secondary">Resolve location</button></div><p class="hint">Full codes resolve locally. Short codes need a city and region; resolving them uses Open-Meteo geocoding. A location is required only for solar blocks.</p><p id="location-message" class="hint" role="status"></p></div>
+        <label>Twilight definition<select id="twilight"><option value="civil">Civil · sun 6° below horizon</option><option value="nautical">Nautical · 12° below</option><option value="astronomical">Astronomical · 18° below</option></select></label>
+        <label>Skylora mode for this script<select id="script-mode"><option value="">Infer from color actions; otherwise preserve</option><option value="white">White · brightness and color temperature</option><option value="colour">Colour · brightness and HSV color</option></select><small>Applies to every Skylora used by this script. Scripts sharing one Skylora must agree on mode.</small></label>
+        <div class="full"><h3>Brightness by device</h3><p class="hint">A scale of 1.0 uses the saved target; 0.5 sends half brightness. Values are limited to each device's supported range. Power and color temperature are unchanged.</p><div id="device-scales" class="grid"></div></div>
+      </div>
+      <div class="block-actions"><button id="add-clock" class="secondary">+ Clock block</button><button id="add-solar" class="secondary">+ Solar block</button><span class="muted">Add brightness, color and power actions to the same time block.</span></div>
+      <div id="blocks" class="blocks"></div>
+      <div class="preview"><div class="section-head"><div><h3>Today's timeline</h3><p class="muted">Sorted by actual local time. Previewing never sends commands.</p></div><button id="preview-button" class="quiet">Refresh preview</button></div><div id="timeline" class="timeline"><div class="empty">Add a block to preview the day.</div></div></div>
+      <details id="json-details"><summary>View script JSON</summary><textarea id="script-json" readonly spellcheck="false" aria-label="Script JSON"></textarea></details>
+    </div>
+  </section>
+  <section aria-labelledby="devices-heading"><div class="section-head"><div><h2 id="devices-heading">Devices</h2><p class="muted">Manual changes are queued and verified after execution.</p></div></div><div id="devices" class="grid"></div></section>
+  <section aria-labelledby="solar-heading"><div class="section-head"><h2 id="solar-heading">Calculated solar times</h2></div><div class="panel table-wrap"><table><thead><tr><th>Script</th><th>Date</th><th>Dawn</th><th>Sunrise</th><th>Noon</th><th>Sunset</th><th>Dusk</th></tr></thead><tbody id="solar"></tbody></table></div></section>
+  <section aria-labelledby="commands-heading"><div class="section-head"><h2 id="commands-heading">Recent commands</h2></div><div class="panel table-wrap"><table><thead><tr><th>ID</th><th>Device</th><th>Action</th><th>Value</th><th>Status</th><th>Result</th></tr></thead><tbody id="commands"></tbody></table></div></section>
+</main>
+</body>
+</html>
